@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https://cdnjs.cloudflare.com https://fonts.googleapis.com https://fonts.gstatic.com;">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ranking Generator</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.2/color-thief.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+
+    <style>
+        /* --- Allgemeine Stile --- */
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background-color: #f0f2f5; color: #333; line-height: 1.6; padding: 20px; margin: 0; }
+        
+        /* --- Allgemeine Generator-Stile --- */
+        .editor-wrapper { max-width: 900px; margin: 0 auto; background: #ffffff; padding: 2rem; border-radius: 12px; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1); }
+        .editor-wrapper h1, .editor-wrapper h2, .editor-wrapper h3 { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; color: #172554; }
+        .form-section, .config-section { background: #f8fafc; padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem; border: 1px solid #e2e8f0; }
+        .editor-wrapper input[type="text"], .editor-wrapper input[type="number"], .editor-wrapper select, .editor-wrapper textarea { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 1rem; box-sizing: border-box; margin-bottom: 1rem; font-family: inherit; }
+        .editor-wrapper input[type="color"] { width: 100%; height: 45px; padding: 5px; border-radius: 5px; border: 1px solid #cbd5e1; cursor: pointer; }
+        .editor-wrapper input[type="range"] { width: 100%; margin-top: 0.5rem; }
+        .editor-wrapper label { display: block; margin-bottom: 0.5rem; font-weight: 500; }
+        .editor-wrapper button, .file-label { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 1rem; text-align: center; margin-right: 10px;}
+        .primary-btn:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #e2e8f0; }
+        .list-item.is-draggable { cursor: grab; }
+        .sortable-ghost { background: #eef2ff; opacity: 0.7; }
+        .file-name-display { color: #475569; font-style: italic; font-size: 0.9rem; margin-left: 10px; }
+        .typography-grid, .pedagogy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; align-items: start; }
+
+        /* --- STILE FÜR TOOLTIPS --- */
+        .tooltip-trigger { display: inline-block; vertical-align: middle; margin-left: 6px; font-weight: bold; color: #64748b; cursor: help; position: relative; border: 1px solid #9ca3af; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 16px; font-size: 12px; }
+        .tooltip-trigger:hover::after { content: attr(data-tooltip); position: absolute; bottom: 125%; left: 50%; transform: translateX(-50%); background-color: #334155; color: white; padding: 8px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: normal; line-height: 1.4; width: 250px; text-align: left; z-index: 10; opacity: 1; visibility: visible; transition: opacity 0.2s; }
+        .tooltip-trigger::after { content: attr(data-tooltip); opacity: 0; visibility: hidden; }
+        .checkbox-wrapper { display: flex; align-items: center; }
+        .checkbox-wrapper label { display: inline !important; font-weight: normal !important; font-size: 0.9rem !important; margin: 0 0 0 8px !important; }
+
+        /* --- STILE FÜR INLINE EDITING (ALLGEMEIN) --- */
+        .inline-editable-text { cursor: text; }
+        .inline-editor-input { font-size: 1rem; padding: 6px; border: 1px solid #6366f1; border-radius: 4px; box-sizing: border-box; width: 100%; margin-bottom: 0 !important; }
+    </style>
+</head>
+<body>
+
+    <!-- ================================================================= -->
+    <!-- =================== RANKING GENERATOR PAGE ====================== -->
+    <!-- ================================================================= -->
+    <div id="ranking-generator-page">
+        <div id="ranking-editor-wrapper" class="editor-wrapper">
+             <h1>Ranking Generator</h1>
+            <div class="config-section"><h2>Design & Layout</h2><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem;"><div><label for="ranking-title-input">Text der Überschrift:</label><input type="text" id="ranking-title-input" placeholder="Meine Top 5..."></div><div><label for="ranking-title-box-color-input">Hintergrund (Überschrift):</label><input type="color" id="ranking-title-box-color-input" value="#ffffff"></div><div><label for="ranking-bg-color-input">Hintergrund (Seite):</label><input type="color" id="ranking-bg-color-input" value="#f0f2f5"></div><div><label for="ranking-tile-color-input">Kachelfarbe:</label><input type="color" id="ranking-tile-color-input" value="#ffffff"></div><div><label for="ranking-tile-style-select">Kachel-Stil:<span class="tooltip-trigger" data-tooltip="Legt das visuelle Erscheinungsbild der Kacheln fest. 'Glas' funktioniert am besten mit einem Hintergrundbild.">?</span></label><select id="ranking-tile-style-select"><option value="flat">Flach</option><option value="gradient">Verlauf</option><option value="glass">Glas</option></select></div><div style="grid-column: span 2;"><label for="ranking-bg-image-input" class="file-label" style="background-color:#6366f1;color:white;width:100%;box-sizing:border-box;margin:0;">Hintergrundbild</label><input type="file" id="ranking-bg-image-input" accept="image/*" style="display: none;"><span id="ranking-bg-image-name-display" class="file-name-display">Kein Bild ausgewählt</span><div style="margin-top:1rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:1rem;"><div><div class="checkbox-wrapper"><input type="checkbox" id="ranking-adaptive-theme-checkbox" checked><label for="ranking-adaptive-theme-checkbox">Farben anpassen</label><span class="tooltip-trigger" data-tooltip="Wenn aktiviert, werden die Designfarben (Hintergrund, Kacheln, Text) automatisch an das hochgeladene Hintergrundbild angepasst.">?</span></div></div><div><div class="checkbox-wrapper"><input type="checkbox" id="ranking-fit-to-screen-checkbox" checked><label for="ranking-fit-to-screen-checkbox">Größe anpassen</label><span class="tooltip-trigger" data-tooltip="Wenn aktiviert, wird die Größe der Kacheln und Abstände automatisch verringert, um bei vielen Items besser auf den Bildschirm zu passen.">?</span></div></div></div><div style="margin-top: 1rem;"><label for="ranking-bg-image-opacity-slider">Deckkraft Hintergrundbild: <span id="ranking-bg-image-opacity-value">100%</span></label><input type="range" id="ranking-bg-image-opacity-slider" min="0" max="100" value="100"></div></div></div></div>
+            <div class="config-section"><h3>Typografie-Einstellungen</h3><h4>Überschrift</h4><div class="typography-grid"><div><label for="ranking-title-color-input">Farbe:</label><input type="color" id="ranking-title-color-input" value="#1e3a8a"></div><div><label for="ranking-title-font-family">Schriftart:</label><select id="ranking-title-font-family"></select></div><div><label for="ranking-title-font-size">Größe (px):</label><input type="number" id="ranking-title-font-size" value="42" min="16" max="100"></div><div><label for="ranking-title-font-weight">Schriftschnitt:</label><select id="ranking-title-font-weight"><option value="normal">Normal</option><option value="bold" selected>Fett</option></select></div></div><h4 style="margin-top: 2rem;">Ranking-Items</h4><div class="typography-grid"><div><label for="ranking-text-color-input">Farbe (Item-Text):</label><input type="color" id="ranking-text-color-input" value="#333333"></div><div><label for="ranking-justification-color-input">Farbe (Begründung):</label><input type="color" id="ranking-justification-color-input" value="#555555"></div><div><label for="ranking-item-font-family">Schriftart:</label><select id="ranking-item-font-family"></select></div><div><label for="ranking-item-font-size">Größe (px):</label><input type="number" id="ranking-item-font-size" value="18" min="10" max="40"></div><div><label for="ranking-item-font-weight">Schriftschnitt:</label><select id="ranking-item-font-weight"><option value="normal" selected>Normal</option><option value="bold">Fett</option></select></div></div></div>
+            <div class="config-section"><h3>Didaktische Einstellungen</h3><div class="pedagogy-grid"><div><div class="checkbox-wrapper"><input type="checkbox" id="ranking-solution-mode-checkbox"><label for="ranking-solution-mode-checkbox">Lösungsmodus aktivieren</label><span class="tooltip-trigger" data-tooltip="Wenn aktiviert, werden die Elemente gemischt und eine Schaltfläche zur Prüfung angezeigt. Die Reihenfolge im Editor gilt als Lösung.">?</span></div><div id="ranking-check-mode-options" style="display:none; margin-top:0.5rem;"><label for="ranking-check-mode-select" style="font-size:0.9rem;">Prüfungsart:<span class="tooltip-trigger" data-tooltip="'Endgültige Prüfung' sperrt die Liste und zeigt das Ergebnis. 'Feedback mit Weitermachen' erlaubt Korrekturen.">?</span></label><select id="ranking-check-mode-select"><option value="final">Endgültige Prüfung</option><option value="retry">Feedback mit Weitermachen</option></select></div></div><div><div class="checkbox-wrapper"><input type="checkbox" id="ranking-justification-checkbox"><label for="ranking-justification-checkbox">Begründungsfelder</label><span class="tooltip-trigger" data-tooltip="Fügt unter jedes Ranking-Element ein Textfeld hinzu, in das Lernende eine Begründung für die Platzierung eintragen können.">?</span></div></div><div><label for="ranking-timer-input">Timer (Sekunden):<span class="tooltip-trigger" data-tooltip="Zeitlimit für die Aufgabe. Nach Ablauf wird die Interaktion gesperrt. 0 = kein Timer.">?</span></label><input type="number" id="ranking-timer-input" value="0" min="0"></div></div></div>
+            <div class="form-section"><h2>Items für das Ranking</h2><div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.5rem;"><input type="file" id="ranking-import-file-input" accept=".xlsx,.xls,.csv,.txt" style="display:none;"><label for="ranking-import-file-input" class="file-label" style="background-color:#6366f1;color:white;">Datei auswählen...</label><span id="ranking-import-file-name-display" class="file-name-display">Keine Datei ausgewählt.</span><button id="ranking-import-btn" disabled style="background-color:#10b981;color:white;">Importieren</button></div><div><input type="text" id="ranking-new-item-input" placeholder="Oder Item manuell eingeben..."><button id="ranking-add-item-btn" style="background-color:#10b981;color:white;">Hinzufügen</button></div></div>
+            <div class="list-section"><h2>Ihre Item-Liste <span style="font-weight:normal; font-size:0.9rem; color:#64748b;">(per Drag & Drop sortieren, Text per Doppelklick bearbeiten)</span></h2><div id="ranking-item-list-container"><p>Noch keine Items.</p></div></div>
+            <hr style="margin:2rem 0;">
+            <div style="text-align:center;">
+                <button id="ranking-generate-html-btn" class="primary-btn" style="background-color:#1e3a8a;color:white;padding:12px 24px;">Interaktives Ranking generieren</button>
+            </div>
+            <div style="margin-top: 2.5rem; font-size: 0.85rem; color: #64748b; text-align: center;">
+                <p>© 2025 Wolfgang Schneider. Dieses Werk ist lizenziert unter <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>.</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+    // --- RANKING GENERATOR SCRIPT ---
+    (function() {
+        const pageScope = document.getElementById('ranking-generator-page'); if (!pageScope) return;
+        function rgbToHex(rgb) { return "#" + ((1 << 24) + (rgb[0] << 16) + (rgb[1] << 8) + rgb[2]).toString(16).slice(1); }
+        function getLuminance(rgb) { return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]); }
+        const availableFonts = ["Open Sans", "Roboto", "Montserrat", "Lato", "Arial", "Verdana", "Georgia", "Times New Roman"];
+        let config = {}; let itemList = [];
+        const defaultConfig = { title: '', titleBoxColor: '#ffffff', bgColor: '#f0f2f5', tileColor: '#ffffff', tileStyle: 'flat', fitToScreen: true, bgImageOpacity: 1, timerBgColor: 'rgba(255,255,255,0.7)', timerTextColor: '#333333', titleFont: { family: 'Open Sans', size: 42, weight: 'bold', color: '#1e3a8a' }, itemFont: { family: 'Open Sans', size: 18, weight: 'normal', color: '#333333', justificationColor: '#555555' }, solutionModeEnabled: false, checkMode: 'final', justificationEnabled: false, timerSeconds: 0 };
+        let importFile = null, backgroundImageFile = null;
+        const dom = { newItemInput: pageScope.querySelector('#ranking-new-item-input'), addItemBtn: pageScope.querySelector('#ranking-add-item-btn'), itemListContainer: pageScope.querySelector('#ranking-item-list-container'), generateHtmlBtn: pageScope.querySelector('#ranking-generate-html-btn'), importFileInput: pageScope.querySelector('#ranking-import-file-input'), importBtn: pageScope.querySelector('#ranking-import-btn'), importFileNameDisplay: pageScope.querySelector('#ranking-import-file-name-display'), bgImageInput: pageScope.querySelector('#ranking-bg-image-input'), bgImageNameDisplay: pageScope.querySelector('#ranking-bg-image-name-display'), tileStyleSelect: pageScope.querySelector('#ranking-tile-style-select'), titleInput: pageScope.querySelector('#ranking-title-input'), bgColorInput: pageScope.querySelector('#ranking-bg-color-input'), tileColorInput: pageScope.querySelector('#ranking-tile-color-input'), titleBoxColorInput: pageScope.querySelector('#ranking-title-box-color-input'), adaptiveThemeCheckbox: pageScope.querySelector('#ranking-adaptive-theme-checkbox'), fitToScreenCheckbox: pageScope.querySelector('#ranking-fit-to-screen-checkbox'), bgImageOpacitySlider: pageScope.querySelector('#ranking-bg-image-opacity-slider'), bgImageOpacityValue: pageScope.querySelector('#ranking-bg-image-opacity-value'), titleColorInput: pageScope.querySelector('#ranking-title-color-input'), titleFontFamily: pageScope.querySelector('#ranking-title-font-family'), titleFontSize: pageScope.querySelector('#ranking-title-font-size'), titleFontWeight: pageScope.querySelector('#ranking-title-font-weight'), textColorInput: pageScope.querySelector('#ranking-text-color-input'), itemFontFamily: pageScope.querySelector('#ranking-item-font-family'), itemFontSize: pageScope.querySelector('#ranking-item-font-size'), itemFontWeight: pageScope.querySelector('#ranking-item-font-weight'), justificationColorInput: pageScope.querySelector('#ranking-justification-color-input'), solutionModeCheckbox: pageScope.querySelector('#ranking-solution-mode-checkbox'), justificationCheckbox: pageScope.querySelector('#ranking-justification-checkbox'), timerInput: pageScope.querySelector('#ranking-timer-input'), checkModeOptions: pageScope.querySelector('#ranking-check-mode-options'), checkModeSelect: pageScope.querySelector('#ranking-check-mode-select') };
+        function saveState() { try { localStorage.setItem('rankingGeneratorState', JSON.stringify({ config, itemList })); } catch (e) { console.error("Speichern des Zustands fehlgeschlagen:", e); } }
+        function loadState() { try { const s = localStorage.getItem('rankingGeneratorState'); if (s) { const { config: sc, itemList: si } = JSON.parse(s); config = { ...defaultConfig, ...sc }; itemList = si || []; } else { config = { ...defaultConfig }; itemList = []; } } catch (e) { console.error("Laden fehlgeschlagen:", e); config = { ...defaultConfig }; itemList = []; } updateUIFromState(); }
+        function updateUIFromState() { dom.titleInput.value = config.title; dom.titleBoxColorInput.value = config.titleBoxColor; dom.bgColorInput.value = config.bgColor; dom.tileColorInput.value = config.tileColor; dom.tileStyleSelect.value = config.tileStyle; dom.fitToScreenCheckbox.checked = config.fitToScreen; dom.bgImageOpacitySlider.value = config.bgImageOpacity * 100; dom.bgImageOpacityValue.textContent = `${Math.round(config.bgImageOpacity*100)}%`; dom.titleColorInput.value = config.titleFont.color; dom.titleFontFamily.value = config.titleFont.family; dom.titleFontSize.value = config.titleFont.size; dom.titleFontWeight.value = config.titleFont.weight; dom.textColorInput.value = config.itemFont.color; dom.justificationColorInput.value = config.itemFont.justificationColor; dom.itemFontFamily.value = config.itemFont.family; dom.itemFontSize.value = config.itemFont.size; dom.itemFontWeight.value = config.itemFont.weight; dom.solutionModeCheckbox.checked = config.solutionModeEnabled; dom.checkModeOptions.style.display = config.solutionModeEnabled ? 'block' : 'none'; dom.checkModeSelect.value = config.checkMode; dom.justificationCheckbox.checked = config.justificationEnabled; dom.timerInput.value = config.timerSeconds; renderItemList(); }
+        function populateFontSelectors() { [dom.titleFontFamily, dom.itemFontFamily].forEach(s => { s.innerHTML = ''; availableFonts.forEach(f => { s.add(new Option(f, f)); }); }); }
+        function setupEventListeners() { Object.keys(dom).forEach(key => { const el = dom[key]; const ev = (el.type === 'checkbox' || el.tagName === 'SELECT') ? 'change' : 'input'; el.addEventListener(ev, () => { config.title = dom.titleInput.value; config.titleBoxColor = dom.titleBoxColorInput.value; config.bgColor = dom.bgColorInput.value; config.tileColor = dom.tileColorInput.value; config.tileStyle = dom.tileStyleSelect.value; config.fitToScreen = dom.fitToScreenCheckbox.checked; config.bgImageOpacity = dom.bgImageOpacitySlider.value / 100; config.titleFont = { color: dom.titleColorInput.value, family: dom.titleFontFamily.value, size: dom.titleFontSize.value, weight: dom.titleFontWeight.value }; config.itemFont = { color: dom.textColorInput.value, justificationColor: dom.justificationColorInput.value, family: dom.itemFontFamily.value, size: dom.itemFontSize.value, weight: dom.itemFontWeight.value }; config.solutionModeEnabled = dom.solutionModeCheckbox.checked; dom.checkModeOptions.style.display = config.solutionModeEnabled ? 'block' : 'none'; config.checkMode = dom.checkModeSelect.value; config.justificationEnabled = dom.justificationCheckbox.checked; config.timerSeconds = parseInt(dom.timerInput.value, 10) || 0; dom.bgImageOpacityValue.textContent = `${dom.bgImageOpacitySlider.value}%`; saveState(); }); }); dom.addItemBtn.addEventListener('click', addItem); dom.newItemInput.addEventListener('keydown', e => { if (e.key === 'Enter') addItem(); }); dom.importFileInput.addEventListener('change', handleImportFileSelection); dom.importBtn.addEventListener('click', processFileImport); dom.bgImageInput.addEventListener('change', handleBgImageSelection); dom.generateHtmlBtn.addEventListener('click', generateAndDownloadHtml); }
+        function initializeEditorSortable() { if (window.editorSortableInstance) window.editorSortableInstance.destroy(); window.editorSortableInstance = new Sortable(dom.itemListContainer, { animation: 150, ghostClass: 'sortable-ghost', onEnd: e => { const moved = itemList.splice(e.oldIndex, 1)[0]; itemList.splice(e.newIndex, 0, moved); renderItemList(); saveState(); } }); }
+        
+        function renderItemList() {
+            dom.itemListContainer.innerHTML = '';
+            if (itemList.length === 0) { dom.itemListContainer.innerHTML = '<p>Noch keine Items.</p>'; return; }
+            
+            itemList.forEach((itemText, index) => {
+                const itemEl = document.createElement('div');
+                itemEl.className = 'list-item is-draggable';
+
+                const contentEl = document.createElement('div');
+                contentEl.style.flexGrow = '1';
+
+                const textDisplay = document.createElement('span');
+                textDisplay.className = 'inline-editable-text';
+                textDisplay.innerHTML = `<strong>${itemText}</strong>`;
+
+                const textInput = document.createElement('input');
+                textInput.type = 'text';
+                textInput.value = itemText;
+                textInput.className = 'inline-editor-input';
+                textInput.style.display = 'none';
+
+                contentEl.appendChild(textDisplay);
+                contentEl.appendChild(textInput);
+
+                const actionsEl = document.createElement('div');
+                const deleteBtn = document.createElement('button');
+                deleteBtn.textContent = 'Löschen';
+                deleteBtn.dataset.index = index;
+                deleteBtn.style.cssText = 'background-color:#ef4444; color:white; padding:5px 10px; font-size:0.8rem; border:none; border-radius: 8px; cursor:pointer;';
+                
+                actionsEl.appendChild(deleteBtn);
+                itemEl.appendChild(contentEl);
+                itemEl.appendChild(actionsEl);
+
+                dom.itemListContainer.appendChild(itemEl);
+
+                textDisplay.addEventListener('dblclick', () => {
+                    textDisplay.style.display = 'none';
+                    textInput.style.display = 'block';
+                    textInput.focus();
+                });
+
+                const saveChanges = () => {
+                    const newValue = textInput.value.trim();
+                    if (newValue) {
+                        itemList[index] = newValue;
+                        textDisplay.innerHTML = `<strong>${newValue}</strong>`;
+                    }
+                    textInput.style.display = 'none';
+                    textDisplay.style.display = 'block';
+                    saveState();
+                };
+
+                textInput.addEventListener('blur', saveChanges);
+                textInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') textInput.blur(); });
+                deleteBtn.addEventListener('click', () => deleteItem(index));
+            });
+            initializeEditorSortable();
+        }
+
+        function addItem() {
+            const text = dom.newItemInput.value.trim();
+            if (!text) return;
+            itemList.push(text);
+            dom.newItemInput.value = '';
+            renderItemList();
+            dom.newItemInput.focus();
+            saveState();
+        }
+
+        function deleteItem(index) {
+            itemList.splice(index, 1);
+            renderItemList();
+            saveState();
+        }
+
+        function handleBgImageSelection(e) {
+            backgroundImageFile = e.target.files[0];
+            if (!backgroundImageFile) { dom.bgImageNameDisplay.textContent = 'Kein Bild ausgewählt'; return; }
+            dom.bgImageNameDisplay.textContent = backgroundImageFile.name;
+            if (!dom.adaptiveThemeCheckbox.checked) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                const img = new Image();
+                img.src = e.target.result;
+                img.onload = () => {
+                    const ct = new ColorThief();
+                    const p = ct.getPalette(img, 5);
+                    if (!p || p.length < 4) { alert("Farben konnten nicht aus dem Bild extrahiert werden."); return; }
+                    const [bgColor, tileColor, titleBoxColor, timerBgColorRgb] = p;
+                    dom.bgColorInput.value = config.bgColor = rgbToHex(bgColor);
+                    dom.tileColorInput.value = config.tileColor = rgbToHex(tileColor);
+                    dom.titleBoxColorInput.value = config.titleBoxColor = rgbToHex(titleBoxColor);
+                    dom.titleColorInput.value = config.titleFont.color = getLuminance(titleBoxColor) > 128 ? '#111827' : '#FFFFFF';
+                    dom.textColorInput.value = config.itemFont.color = getLuminance(tileColor) > 128 ? '#111827' : '#FFFFFF';
+                    dom.justificationColorInput.value = config.itemFont.justificationColor = getLuminance(tileColor) > 128 ? '#4b5563' : '#e5e7eb';
+                    config.timerBgColor = rgbToHex(timerBgColorRgb);
+                    config.timerTextColor = getLuminance(timerBgColorRgb) > 128 ? '#111827' : '#FFFFFF';
+                    dom.bgImageNameDisplay.textContent = `${backgroundImageFile.name} (Farben angepasst)`;
+                    saveState();
+                };
+            };
+            reader.readAsDataURL(backgroundImageFile);
+        }
+        function handleImportFileSelection(e) { importFile = e.target.files[0]; if (importFile) { dom.importFileNameDisplay.textContent = importFile.name; dom.importBtn.disabled = false; } else { resetImportUI(); } }
+        function processFileImport() { if (!importFile) return; const reader = new FileReader(); const process = items => { let c = 0; items.forEach(i => { if (i && !itemList.includes(i)) { itemList.push(i); c++; } }); renderItemList(); alert(`Import abgeschlossen! ${c} neue Items hinzugefügt.`); resetImportUI(); saveState(); }; const fName = importFile.name.toLowerCase(); if (fName.endsWith('.txt')) { reader.onload = e => process(e.target.result.split(/\r?\n/).map(l => l.trim()).filter(Boolean)); reader.readAsText(importFile); } else if (fName.match(/\.(xlsx|xls|csv)$/)) { reader.onload = e => { try { const d = new Uint8Array(e.target.result), w = XLSX.read(d, {type:'array'}), s = w.Sheets[w.SheetNames[0]], r = XLSX.utils.sheet_to_json(s, {header:1}); process(r.map(row => (row[0] || '').toString().trim()).filter(Boolean)); } catch (err) { alert("Datei nicht lesbar."); resetImportUI(); } }; reader.readAsArrayBuffer(importFile); } else { alert("Format nicht unterstützt."); resetImportUI(); } }
+        function resetImportUI() { dom.importFileInput.value = ''; dom.importFileNameDisplay.textContent = 'Keine Datei ausgewählt.'; dom.importBtn.disabled = true; importFile = null; }
+        function generateAndDownloadHtml() { if (itemList.length === 0) return alert("Bitte Items hinzufügen."); const generate = bgUrl => { config.bgImage = bgUrl; const data = { config, items: itemList, ...(config.solutionModeEnabled && { solution: [...itemList] }) }; const html = getRankingTemplate(JSON.stringify(data)); const blob = new Blob([html], { type: 'text/html' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ranking.html'; a.click(); URL.revokeObjectURL(a.href); }; if (backgroundImageFile) { const reader = new FileReader(); reader.onload = e => generate(e.target.result); reader.readAsDataURL(backgroundImageFile); } else { generate(null); } }
+        function getRankingTemplate(jsonData) { return `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>Freies Ranking</title><link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;700&family=Roboto:wght@400;700&family=Montserrat:wght@400;700&family=Lato:wght@400;700&display=swap" rel="stylesheet"><script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"><\/script><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"><\/script><style id="template-styles">body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0;padding:2rem;position:relative;overflow-x:hidden}body::before{content:'';position:fixed;top:0;left:0;width:100%;height:100%;z-index:-2;background-size:cover;background-position:center}.background-shape{position:absolute;border-radius:50%;filter:blur(90px);z-index:-1;opacity:.5}.wrapper{max-width:800px;margin:0 auto;position:relative;z-index:1}.header-area{margin-bottom:2rem}.title-box{width:100%;padding:1.5rem;border-radius:8px;box-shadow:0 4px 10px rgba(0,0,0,.1);box-sizing:border-box}.title-box h1{margin:0;text-align:center}.timer-box{position:fixed;top:1.5rem;right:1.5rem;z-index:100;font-size:1.5rem;font-weight:700;padding:1rem;border-radius:8px;background:rgba(255,255,255,0.7);box-shadow:0 2px 8px rgba(0,0,0,0.15);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}.ranking-container{width:100%;border:2px dashed #ccc;border-radius:8px;padding:var(--item-padding,20px);min-height:100px;box-sizing:border-box}.ranking-item{display:flex;flex-direction:column;margin-bottom:var(--item-margin,15px);border-radius:8px;padding:var(--item-padding,20px);box-shadow:0 4px 10px rgba(0,0,0,.1);cursor:grab;user-select:none;transition:transform .2s,box-shadow .2s,border-color .3s}.ranking-item:hover{transform:translateY(-5px);box-shadow:0 8px 20px rgba(0,0,0,.2)}.item-content{display:flex;align-items:center;width:100%}.rank-number{font-size:1.2em;font-weight:700;margin-right:var(--item-padding,20px)}.rank-text{font-size:1em;word-break:break-word;flex-grow:1}.justification-area{margin-top:15px;width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid rgba(0,0,0,0.2);background:rgba(0,0,0,0.05);font-family:inherit;font-size:0.9em;color:var(--justification-color)}.sortable-ghost{opacity:.5}.ranking-item.style-gradient{background:linear-gradient(135deg,var(--tile-color-light),var(--tile-color-dark))}.ranking-item.style-glass{background:rgba(255,255,255,.25);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18)}.ranking-item.correct{border:3px solid #28a745 !important}.ranking-item.incorrect{border:3px solid #dc3545 !important}.button-container{text-align:center;margin-top:2rem;display:flex;justify-content:center;gap:1rem}.action-button{background-color:#0d6efd;color:#fff;padding:12px 24px;font-size:1rem;border:none;border-radius:8px;cursor:pointer}.license-footer{text-align:center;margin-top:2rem;font-size:.8rem;color:#888}.license-footer a{color:#555;text-decoration:none}<\/style></head><body><div class="background-shape" id="shape1"></div><div class="background-shape" id="shape2"></div><div id="timer-box" class="timer-box" style="display:none;"></div><div class="wrapper" id="capture-area"><div class="header-area"><div id="title-box" class="title-box"><h1 id="ranking-title"></h1></div></div><div class="ranking-container" id="ranking-list"></div></div><div class="button-container"><button id="check-btn" class="action-button" style="display:none; background-color:#28a745;">Antwort prüfen</button><button id="export-png-btn" class="action-button">Als PNG exportieren</button><button id="export-svg-btn" class="action-button" style="background-color:#8b5cf6;">Als SVG exportieren</button></div><div class="license-footer"><p>Erstellt mit dem Ranking Generator. © 2025 Wolfgang Schneider | <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p></div><script>const appData=${jsonData},listEl=document.getElementById("ranking-list");let sortableInstance,isShowingFeedback=!1;let initialItems=appData.items.map(text=>({text:text,justification:''}));let currentItems=appData.config.solutionModeEnabled?shuffleArray([...initialItems]):initialItems;function shuffleArray(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}function updateJustification(i,v){currentItems[i].justification=v}function adjustLayoutToFit(){if(!appData.config.fitToScreen)return;const e=currentItems.length,t=5,s=appData.config.itemFont.size;if(e<=t)return listEl.style.setProperty("--item-padding",s*1.1+"px"),void listEl.style.setProperty("--item-margin",s*.8+"px");const o=Math.max(.4,1-(e-t)*.05);listEl.style.setProperty("--item-padding",\`\${s*1.1*o}px\`),listEl.style.setProperty("--item-margin",\`\${s*.8*o}px\`)}function adjustColor(e,t){const o=parseInt(e.slice(1),16),i=t<0?0:255,n=t<0?-t:t;return"#"+(16777216+(Math.round((i-(o>>16))*n)+(o>>16))*65536+(Math.round((i-(o>>8&255))*n)+(o>>8&255))*256+(Math.round((i-(255&o))*n)+(255&o))).toString(16).slice(1)}function renderList(){listEl.innerHTML="";const e=adjustColor(appData.config.tileColor,.1),t=adjustColor(appData.config.tileColor,-.1);currentItems.forEach((o,i)=>{const n=document.createElement("div");n.className="ranking-item",n.dataset.id=o.text,"gradient"===appData.config.tileStyle?(n.classList.add("style-gradient"),n.style.setProperty("--tile-color-light",e),n.style.setProperty("--tile-color-dark",t)):"glass"===appData.config.tileStyle?n.classList.add("style-glass"):n.style.backgroundColor=appData.config.tileColor,n.style.color=appData.config.itemFont.color,n.style.fontFamily=\`'\${appData.config.itemFont.family}', sans-serif\`,n.style.fontSize=\`\${appData.config.itemFont.size}px\`,n.style.fontWeight=appData.config.itemFont.weight;let l="";appData.config.justificationEnabled&&(l=\`<textarea class="justification-area" oninput="updateJustification(\${i}, this.value)" placeholder="Begründung für Platz \${i+1}...">\${o.justification}</textarea>\`),n.innerHTML=\`<div class="item-content"><div class="rank-number">\${i+1}.</div><div class="rank-text">\${o.text}</div></div>\${l}\`,listEl.appendChild(n)}),adjustLayoutToFit()}function applyConfig(){const e=document.getElementById("ranking-title"),t=document.body,o=document.getElementById("title-box"),i=document.getElementById("timer-box"),n=document.getElementById("check-btn");if(e.textContent=appData.config.title,e.style.color=appData.config.titleFont.color,e.style.fontFamily=\`'\${appData.config.titleFont.family}', sans-serif\`,e.style.fontSize=\`\${appData.config.titleFont.size}px\`,e.style.fontWeight=appData.config.titleFont.weight,o.style.backgroundColor=appData.config.titleBoxColor,t.style.backgroundColor=appData.config.bgColor,document.documentElement.style.setProperty("--justification-color",appData.config.itemFont.justificationColor),appData.config.bgImage){const l=document.createElement("style");l.innerHTML=\`body::before{background-image:url(\${appData.config.bgImage});opacity:\${appData.config.bgImageOpacity}}\`,document.head.appendChild(l)}else if("glass"===appData.config.tileStyle){const a=document.getElementById("shape1"),d=document.getElementById("shape2");a.style.cssText=\`width:300px;height:300px;top:-50px;left:-100px;background-color:\${appData.config.tileColor}\`,d.style.cssText=\`width:250px;height:250px;bottom:0;right:-80px;background-color:\${appData.config.titleBoxColor}\`}appData.config.solutionModeEnabled&&n.style.setProperty("display","inline-block"),appData.config.timerSeconds>0&&(i.style.display="block",appData.config.timerBgColor&&appData.config.timerTextColor&&(i.style.backgroundColor=appData.config.timerBgColor,i.style.color=appData.config.timerTextColor),startTimer(appData.config.timerSeconds))}function handleCheckClick(){if("final"===appData.config.checkMode)return void performFinalCheck();const e=document.getElementById("check-btn");isShowingFeedback?(listEl.querySelectorAll(".ranking-item").forEach(e=>{e.classList.remove("correct","incorrect")}),e.textContent="Antwort prüfen",e.style.backgroundColor="#28a745"):(currentItems.forEach((e,t)=>{const o=listEl.querySelector(\`[data-id="\${CSS.escape(e.text)}"]\`);e.text===appData.solution[t]?o.classList.add("correct"):o.classList.add("incorrect")}),e.textContent="Nochmal versuchen",e.style.backgroundColor="#ffc107"),isShowingFeedback=!isShowingFeedback}function performFinalCheck(){let e=0;currentItems.forEach((t,o)=>{const i=listEl.querySelector(\`[data-id="\${CSS.escape(t.text)}"]\`);t.text===appData.solution[o]?(i.classList.add("correct"),e++):i.classList.add("incorrect")}),sortableInstance.option("disabled",!0);const t=document.getElementById("check-btn");t.disabled=!0,t.textContent=\`Ergebnis: \${e} / \${appData.solution.length}\`}let timerInterval;function startTimer(e){let t=e;const o=document.getElementById("timer-box");timerInterval=setInterval(()=>{const e=Math.floor(t/60);let i=t%60;i=i<10?"0"+i:i,o.textContent=\`\${e}:\${i}\`,t--<0&&(clearInterval(timerInterval),o.textContent="Zeit abgelaufen!",sortableInstance.option("disabled",!0),appData.config.solutionModeEnabled&&performFinalCheck())},1e3)}sortableInstance=new Sortable(listEl,{animation:150,ghostClass:"sortable-ghost",onEnd:e=>{const t=currentItems.splice(e.oldIndex,1)[0];currentItems.splice(e.newIndex,0,t),renderList()}});document.getElementById("export-png-btn").addEventListener("click",()=>{const t=document.getElementById("capture-area");html2canvas(t,{scale:2,useCORS:!0,backgroundColor:null}).then(e=>{const o=document.createElement("canvas");o.width=e.width,o.height=e.height;const i=o.getContext("2d"),n=()=>{i.drawImage(e,0,0);const t=document.createElement("a");t.href=o.toDataURL("image/png"),t.download=(appData.config.title||"ranking").replace(/[^a-z0-9]/gi,"_")+".png",t.click()};if(appData.config.bgImage){const l=new Image;l.crossOrigin="Anonymous",l.onload=()=>{const e=o.width/l.width,t=o.height/l.height,a=Math.max(e,t),d=o.width-l.width*a,r=(o.height-l.height*a)/2;i.globalAlpha=appData.config.bgImageOpacity||1,i.drawImage(l,0,0,l.width,l.height,d/2,r,l.width*a,l.height*a),i.globalAlpha=1,n()},l.onerror=()=>{i.fillStyle=appData.config.bgColor,i.fillRect(0,0,o.width,o.height),n()},l.src=appData.config.bgImage}else i.fillStyle=appData.config.bgColor,i.fillRect(0,0,o.width,o.height),n()})});document.getElementById("export-svg-btn").addEventListener("click",()=>{const e=document.getElementById("capture-area"),t=e.offsetWidth,o=e.offsetHeight,i=document.getElementById("template-styles").textContent,n='<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;700&amp;family=Roboto:wght@400;700&amp;family=Montserrat:wght@400;700&amp;family=Lato:wght@400;700&amp;display=swap" rel="stylesheet"/>',l=(new XMLSerializer).serializeToString(e),a=appData.config.bgImage?\`<image href="\${appData.config.bgImage}" x="0" y="0" width="\${t}" height="\${o}" opacity="\${appData.config.bgImageOpacity||1}" preserveAspectRatio="xMidYMid slice"/>\`:""
+,d=\`<svg width="\${t}" height="\${o}" xmlns="http://www.w3.org/2000/svg"><defs><style type="text/css"><![CDATA[\${i}]]></style></defs><rect width="\${t}" height="\${o}" fill="\${appData.config.bgColor}"/>\${a}<foreignObject x="0" y="0" width="\${t}" height="\${o}"><div xmlns="http://www.w3.org/1999/xhtml">\${n}\${l}</div></foreignObject></svg>\`,r=new Blob([d],{type:"image/svg+xml;charset=utf-8"}),c=URL.createObjectURL(r),s=document.createElement("a");s.href=c,s.download=(appData.config.title||"ranking").replace(/[^a-z0-9]/gi,"_")+".svg",s.click(),URL.revokeObjectURL(c)});appData.config.solutionModeEnabled&&document.getElementById("check-btn").addEventListener("click",handleCheckClick);applyConfig();renderList();window.addEventListener("resize",adjustLayoutToFit);<\/script></body></html>`;}
+        populateFontSelectors(); setupEventListeners(); loadState();
+    })();
+    </script>
+
+</body>
+</html>
